@@ -22,7 +22,25 @@
    ============================================================ */
 window.LP_CONFIG = {
   META_PIXEL_ID: "",          // e.g. "1234567890123456"  (leave blank to disable)
-  FORM_ENDPOINT: "",          // URL that receives the lead as JSON (Zapier/Make webhook, Formspree, CRM, etc.)
+  FORM_ENDPOINT: "",          // optional: ALSO send the lead as JSON to a webhook (Zapier/Make etc.)
+
+  /* Salesforce Web-to-Lead (Setup > Web-to-Lead > Create Web-to-Lead Form shows these values) */
+  SALESFORCE: {
+    ORG_ID: "",               // the "oid" value, e.g. "00D5g000001AbCd". Leave blank to disable.
+    ENDPOINT: "https://webto.salesforce.com/servlet/servlet.WebToLead?encoding=UTF-8", // use the form "action" URL Salesforce generates if it differs
+    LEAD_SOURCE: "Facebook/Instagram Ads", // must match a Lead Source picklist value in your org
+    COMPANY: "",              // Lead requires Company. Blank = use the person's full name
+    RECORD_TYPE_ID: "",       // optional Lead record type ID
+    CAMPAIGN_ID: "",          // optional Campaign ID (adds the lead as a campaign member)
+    DEBUG_EMAIL: "",          // optional: set while testing to get Salesforce's debug email
+    /* Optional custom Lead fields: paste each field's ID (starts with 00N) from the generated
+       Web-to-Lead HTML. Anything left blank still lands in the Lead Description. */
+    FIELDS: {
+      goal: "", timeline: "", price: "", credit: "", military: "",
+      utm_source: "", utm_medium: "", utm_campaign: "", utm_content: "", utm_term: "",
+      fbclid: "", event_id: "", tcpa_consent: ""
+    }
+  },
   APPLY_URL: "https://fairway.tidalwave.ai/signup/mandie.pallone/D8PFO11BMCRJUFEU42TG",
   CALENDAR_URL: "",           // optional booking link (Calendly etc.). Shown on the thank-you screen if set
   PHONE_DISPLAY: "(720) 436-5280",
@@ -735,18 +753,58 @@ footer .legal{border-top:1px solid rgba(255,255,255,.12);margin-top:30px;padding
       document.getElementById('quiz').scrollIntoView({behavior:'smooth',block:'start'});
     };
 
-    if(!C.FORM_ENDPOINT){
-      console.warn('[LP] FORM_ENDPOINT not set. Lead not sent anywhere:', lead);
+    var sends = [];
+    var SF = C.SALESFORCE || {};
+    if(SF.ORG_ID) sends.push(sendToSalesforce(lead, SF));
+    if(C.FORM_ENDPOINT){
+      sends.push(fetch(C.FORM_ENDPOINT, {method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'}, body:JSON.stringify(lead)})
+        .then(function(r){ if(!r.ok) throw new Error(r.status); }));
+    }
+    if(!sends.length){
+      console.warn('[LP] No Salesforce ORG_ID or FORM_ENDPOINT set. Lead not sent anywhere:', lead);
       try{ localStorage.setItem('lp_last_lead', JSON.stringify(lead)); }catch(_){}
       return done();
     }
-    fetch(C.FORM_ENDPOINT, {method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'}, body:JSON.stringify(lead)})
-      .then(function(r){ if(!r.ok) throw new Error(r.status); done(); })
-      .catch(function(){
-        btn.disabled=false; btn.textContent='Show Me My Options →';
-        err.innerHTML = 'Something went wrong sending your info. Please try again or call <a href="tel:'+C.PHONE_TEL+'">'+C.PHONE_DISPLAY+'</a>.';
-      });
+    Promise.all(sends).then(done).catch(function(){
+      btn.disabled=false; btn.textContent='Show Me My Options →';
+      err.innerHTML = 'Something went wrong sending your info. Please try again or call <a href="tel:'+C.PHONE_TEL+'">'+C.PHONE_DISPLAY+'</a>.';
+    });
   });
+
+  /* ---------- Salesforce Web-to-Lead ----------
+     Web-to-Lead doesn't allow cross-origin reads, so we POST as a standard
+     form submission (no-cors). The browser can't see Salesforce's response;
+     a network failure still rejects and shows the error message. */
+  function sendToSalesforce(lead, SF){
+    var labels = {goal:'Goal', timeline:'Timeline', price:'Price / home value', credit:'Credit (self-reported)', military:'Military / VA',
+      utm_source:'utm_source', utm_medium:'utm_medium', utm_campaign:'utm_campaign', utm_content:'utm_content', utm_term:'utm_term',
+      fbclid:'fbclid', event_id:'Pixel event_id'};
+    var lines = ['Landing page quiz lead', ''];
+    Object.keys(labels).forEach(function(k){ if(lead[k]) lines.push(labels[k]+': '+lead[k]); });
+    lines.push('', 'TCPA consent: Yes, '+lead.submitted_at, 'Page: '+lead.page);
+
+    var f = new URLSearchParams();
+    f.append('oid', SF.ORG_ID);
+    f.append('retURL', location.href.split('#')[0]);
+    f.append('first_name', lead.first_name);
+    f.append('last_name', lead.last_name);
+    f.append('email', lead.email);
+    f.append('phone', lead.phone);
+    f.append('mobile', lead.phone);
+    f.append('company', SF.COMPANY || (lead.first_name+' '+lead.last_name));
+    f.append('lead_source', SF.LEAD_SOURCE || 'Web');
+    f.append('description', lines.join('\n'));
+    if(SF.RECORD_TYPE_ID) f.append('recordType', SF.RECORD_TYPE_ID);
+    if(SF.CAMPAIGN_ID){ f.append('Campaign_ID', SF.CAMPAIGN_ID); f.append('member_status', 'Responded'); }
+    if(SF.DEBUG_EMAIL){ f.append('debug', '1'); f.append('debugEmail', SF.DEBUG_EMAIL); }
+    var map = SF.FIELDS || {};
+    Object.keys(map).forEach(function(k){
+      if(!map[k]) return;
+      var v = k==='tcpa_consent' ? '1' : lead[k];
+      if(v) f.append(map[k], v);
+    });
+    return fetch(SF.ENDPOINT, {method:'POST', mode:'no-cors', body:f});
+  }
 
   /* ---------- thank-you links ---------- */
   var ap = document.getElementById('tyApply'); ap.href = C.APPLY_URL;
