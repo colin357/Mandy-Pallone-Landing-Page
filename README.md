@@ -20,7 +20,7 @@ If neither `SALESFORCE.ORG_ID` nor `FORM_ENDPOINT` is set, **leads go nowhere** 
    - the `oid` hidden input value into `SALESFORCE.ORG_ID`
    - the `<form action="...">` URL into `SALESFORCE.ENDPOINT` (only if it differs from the default)
 3. **Turn OFF "Require reCAPTCHA Verification"** for this form, or Salesforce silently drops every submission (the page doesn't include reCAPTCHA).
-4. Make sure `SALESFORCE.LEAD_SOURCE` ("Facebook/Instagram Ads") exists as a **Lead Source picklist value**, or change it to one that does.
+4. `SALESFORCE.LEAD_SOURCE` is set to "Web" (confirmed in this org). To use something like "Facebook/Instagram Ads", first add it as a **Lead Source picklist value**, and then update the config.
 5. Optional: create custom Lead fields (Goal, Timeline, Price Range, Credit, Military, UTM fields, fbclid, TCPA Consent checkbox). Generate the form again with those fields checked, then paste each `00N...` field ID into `SALESFORCE.FIELDS`. Without custom fields, every quiz answer and UTM value still lands in the Lead **Description**.
 6. Optional: `CAMPAIGN_ID` adds each lead to a Campaign as "Responded". `RECORD_TYPE_ID` sets the Lead record type.
 7. To test, set `DEBUG_EMAIL` to your email, submit the form, check for Salesforce's debug email and the new Lead, then clear `DEBUG_EMAIL`.

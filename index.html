@@ -26,9 +26,9 @@ window.LP_CONFIG = {
 
   /* Salesforce Web-to-Lead (Setup > Web-to-Lead > Create Web-to-Lead Form shows these values) */
   SALESFORCE: {
-    ORG_ID: "",               // the "oid" value, e.g. "00D5g000001AbCd". Leave blank to disable.
-    ENDPOINT: "https://webto.salesforce.com/servlet/servlet.WebToLead?encoding=UTF-8", // use the form "action" URL Salesforce generates if it differs
-    LEAD_SOURCE: "Facebook/Instagram Ads", // must match a Lead Source picklist value in your org
+    ORG_ID: "00Dhk000006Gowf", // Mandie's Salesforce org ("oid")
+    ENDPOINT: "https://webto.salesforce.com/servlet/servlet.WebToLead?encoding=UTF-8&orgId=00Dhk000006Gowf",
+    LEAD_SOURCE: "Web",       // must match a Lead Source picklist value in the org ("Web" is confirmed to exist)
     COMPANY: "",              // Lead requires Company. Blank = use the person's full name
     RECORD_TYPE_ID: "",       // optional Lead record type ID
     CAMPAIGN_ID: "",          // optional Campaign ID (adds the lead as a campaign member)
@@ -786,12 +786,13 @@ footer .legal{border-top:1px solid rgba(255,255,255,.12);margin-top:30px;padding
     var f = new URLSearchParams();
     f.append('oid', SF.ORG_ID);
     f.append('retURL', location.href.split('#')[0]);
-    f.append('first_name', lead.first_name);
-    f.append('last_name', lead.last_name);
-    f.append('email', lead.email);
+    f.append('first_name', lead.first_name.slice(0,40));
+    f.append('last_name', lead.last_name.slice(0,80));
+    f.append('email', lead.email.slice(0,80));
+    f.append('state', 'CO');
     f.append('phone', lead.phone);
     f.append('mobile', lead.phone);
-    f.append('company', SF.COMPANY || (lead.first_name+' '+lead.last_name));
+    f.append('company', (SF.COMPANY || (lead.first_name+' '+lead.last_name)).slice(0,40));
     f.append('lead_source', SF.LEAD_SOURCE || 'Web');
     f.append('description', lines.join('\n'));
     if(SF.RECORD_TYPE_ID) f.append('recordType', SF.RECORD_TYPE_ID);
