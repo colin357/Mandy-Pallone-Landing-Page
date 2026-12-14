@@ -7,30 +7,41 @@ Single-file, no-build landing page (`index.html` + `assets/`) built to convert p
 | Key | What it does |
 |---|---|
 | `META_PIXEL_ID` | Your Meta Pixel ID. Blank = pixel disabled. |
-| `SALESFORCE.ORG_ID` | Salesforce org ID (`oid`). Turns on Web-to-Lead. See below. |
-| `FORM_ENDPOINT` | Optional extra copy of each lead as a JSON `POST` (Zapier/Make webhook etc.). |
-
-If neither `SALESFORCE.ORG_ID` nor `FORM_ENDPOINT` is set, **leads go nowhere** (they're only logged to the browser console).
+| `FORM_ENDPOINT` | Webhook URL (Zapier or Make) that creates each lead as a **Salesforce Contact**. See below. |
+| `CONTACT_LEAD_SOURCE` | Value sent as `lead_source` (default "Web"). |
 | `APPLY_URL` | Already set to Mandie's Fairway TidalWave application. |
 | `CALENDAR_URL` | Optional booking link; adds a "Book a 15-Min Call" button on the thank-you screen. |
+| `SALESFORCE` | Web-to-Lead settings. **Turned off** (`ENABLED: false`); see the end of this README. |
 
-## Salesforce Web-to-Lead setup
-1. In Salesforce: **Setup → Web-to-Lead**. Make sure Web-to-Lead is enabled, and set the default Lead Creator and (optionally) a response template.
-2. Click **Create Web-to-Lead Form**, pick any fields, and generate. In the HTML Salesforce gives you, copy:
-   - the `oid` hidden input value into `SALESFORCE.ORG_ID`
-   - the `<form action="...">` URL into `SALESFORCE.ENDPOINT` (only if it differs from the default)
-3. **Turn OFF "Require reCAPTCHA Verification"** for this form, or Salesforce silently drops every submission (the page doesn't include reCAPTCHA).
-4. `SALESFORCE.LEAD_SOURCE` is set to "Web" (confirmed in this org). To use something like "Facebook/Instagram Ads", first add it as a **Lead Source picklist value**, and then update the config.
-5. Optional: create custom Lead fields (Goal, Timeline, Price Range, Credit, Military, UTM fields, fbclid, TCPA Consent checkbox). Generate the form again with those fields checked, then paste each `00N...` field ID into `SALESFORCE.FIELDS`. Without custom fields, every quiz answer and UTM value still lands in the Lead **Description**.
-6. Optional: `CAMPAIGN_ID` adds each lead to a Campaign as "Responded". `RECORD_TYPE_ID` sets the Lead record type.
-7. To test, set `DEBUG_EMAIL` to your email, submit the form, check for Salesforce's debug email and the new Lead, then clear `DEBUG_EMAIL`.
+If `FORM_ENDPOINT` is blank, **leads go nowhere** (they're only logged to the browser console).
 
-Every lead sends: first/last name, email, phone (and mobile), company (defaults to the person's name because Leads require one), lead source, and the description summary.
+## Sending leads to Salesforce as Contacts (Zapier)
+Salesforce's built-in Web-to-Lead can only create **Leads**, and Mandie's Salesforce/Jungo setup works from **Contacts**. So the page posts each lead to a Zapier webhook, and Zapier creates the Contact. (Make works the same way: "Custom webhook" → Salesforce "Create a Record".)
 
-Note: Salesforce doesn't let browsers read its response, so the page can't confirm the Lead was actually created. It only knows the request was sent. If leads aren't appearing, check reCAPTCHA, the Lead Source picklist, required fields and validation rules, and Salesforce's daily Web-to-Lead limit (500/day).
+1. In Zapier, create a Zap. **Trigger:** Webhooks by Zapier → **Catch Hook**. Copy the webhook URL into `FORM_ENDPOINT` in `index.html`.
+2. Submit one test lead on the page, then click **Test trigger** in Zapier so it sees the fields.
+3. **Action:** Salesforce → **Create Record**, object **Contact**. Connect Mandie's Salesforce login. (Zapier needs Salesforce API access. Most Jungo orgs have it; if Zapier can't connect, ask Jungo.)
+4. Map the fields:
 
-## Lead payload (FORM_ENDPOINT JSON)
-`first_name, last_name, email, phone, goal, timeline (purchase only), price, credit, military, utm_source/medium/campaign/content/term, fbclid, fbp, fbc, event_id, page, submitted_at, tcpa_consent`
+| Webhook field | Salesforce Contact field |
+|---|---|
+| `first_name` | First Name |
+| `last_name` | Last Name (required) |
+| `email` | Email |
+| `phone` | Mobile Phone (and/or Phone) |
+| `lead_source` | Lead Source |
+| `mailing_state` | Mailing State |
+| `description` | Description (all quiz answers, ad source and TCPA consent in one readable block) |
+| `goal`, `timeline`, `price`, `credit`, `military`, `utm_*`, `fbclid` | Any custom Contact fields you or Jungo have for these (optional) |
+
+5. Ask Jungo or check in Salesforce whether Jungo needs anything else on a new Contact, such as a **record type**, **Contact Status/Stage** (e.g. "Lead" or "Prospect"), **Owner** (set to Mandie) or a required field. Set those as fixed values in the Zapier action.
+6. Optional: add a Zapier step that texts or emails Mandie the moment a lead arrives, so she can call fast.
+7. Turn the Zap on, submit a real test from the page, and confirm the Contact shows up in Jungo.
+
+The page sends the webhook as a standard form post. Browsers don't let the page read Zapier's reply, so the page can't confirm the Contact was created; check Zapier's **Zap history** if one is missing.
+
+### All webhook fields
+`first_name, last_name, email, phone, lead_source, mailing_state, description, goal, timeline (purchase only), price, credit, military, utm_source/medium/campaign/content/term, fbclid, fbp, fbc, event_id, page, submitted_at, tcpa_consent`
 
 `event_id` matches the browser Pixel `Lead` event's `eventID`, so you can send the same lead through the Conversions API and Meta will dedupe it.
 
@@ -49,3 +60,6 @@ Any static host works (Netlify, Vercel, GitHub Pages, Cloudflare Pages). Use a s
 - TCPA consent language sits under the submit button. Have Fairway confirm the wording.
 - Testimonials are copied from mandiepallone.com. Confirm they are real and that you have permission to use them.
 - Meta treats mortgage ads as a **Special Ad Category (Credit/Housing)**: no age, gender or ZIP targeting, and the minimum radius is 15 miles.
+
+## Salesforce Web-to-Lead (turned off)
+The page can also post straight to Salesforce Web-to-Lead (org `00Dhk000006Gowf` is already configured), but that only creates Leads, and test submissions were not being created in Mandie's org. It's off (`SALESFORCE.ENABLED: false`). To turn it back on, set `ENABLED: true`, and in Salesforce check Setup → Web-to-Lead: Web-to-Lead enabled, "Require reCAPTCHA Verification" unchecked, and the Default Lead Creator's inbox for failure emails. Leave it off while the Zapier route is on, or each person will come in twice.

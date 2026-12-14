@@ -22,10 +22,16 @@
    ============================================================ */
 window.LP_CONFIG = {
   META_PIXEL_ID: "",          // e.g. "1234567890123456"  (leave blank to disable)
-  FORM_ENDPOINT: "",          // optional: ALSO send the lead as JSON to a webhook (Zapier/Make etc.)
+  /* Webhook that creates each lead as a Salesforce CONTACT (Zapier "Catch Hook" or Make
+     "Custom webhook" URL -> Salesforce "Create Record: Contact"). See README.md. */
+  FORM_ENDPOINT: "",
+  CONTACT_LEAD_SOURCE: "Web",  // sent as lead_source; must match a Lead Source picklist value on Contact
 
-  /* Salesforce Web-to-Lead (Setup > Web-to-Lead > Create Web-to-Lead Form shows these values) */
+  /* Salesforce Web-to-Lead: OFF. Web-to-Lead can only create Leads, and Mandie's
+     Salesforce/Jungo setup works from Contacts. Leads come in through FORM_ENDPOINT instead.
+     Set ENABLED to true only if you also want a Lead created. */
   SALESFORCE: {
+    ENABLED: false,
     ORG_ID: "00Dhk000006Gowf", // Mandie's Salesforce org ("oid")
     ENDPOINT: "https://webto.salesforce.com/servlet/servlet.WebToLead?encoding=UTF-8&orgId=00Dhk000006Gowf",
     LEAD_SOURCE: "Web",       // must match a Lead Source picklist value in the org ("Web" is confirmed to exist)
@@ -755,13 +761,12 @@ footer .legal{border-top:1px solid rgba(255,255,255,.12);margin-top:30px;padding
 
     var sends = [];
     var SF = C.SALESFORCE || {};
-    if(SF.ORG_ID) sends.push(sendToSalesforce(lead, SF));
+    if(SF.ENABLED && SF.ORG_ID) sends.push(sendToSalesforce(lead, SF));
     if(C.FORM_ENDPOINT){
-      sends.push(fetch(C.FORM_ENDPOINT, {method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'}, body:JSON.stringify(lead)})
-        .then(function(r){ if(!r.ok) throw new Error(r.status); }));
+      sends.push(sendToWebhook(lead, C));
     }
     if(!sends.length){
-      console.warn('[LP] No Salesforce ORG_ID or FORM_ENDPOINT set. Lead not sent anywhere:', lead);
+      console.warn('[LP] FORM_ENDPOINT not set (and Web-to-Lead is off). Lead not sent anywhere:', lead);
       try{ localStorage.setItem('lp_last_lead', JSON.stringify(lead)); }catch(_){}
       return done();
     }
@@ -775,13 +780,37 @@ footer .legal{border-top:1px solid rgba(255,255,255,.12);margin-top:30px;padding
      Web-to-Lead doesn't allow cross-origin reads, so we POST as a standard
      form submission (no-cors). The browser can't see Salesforce's response;
      a network failure still rejects and shows the error message. */
-  function sendToSalesforce(lead, SF){
+  function leadSummary(lead){
     var labels = {goal:'Goal', timeline:'Timeline', price:'Price / home value', credit:'Credit (self-reported)', military:'Military / VA',
       utm_source:'utm_source', utm_medium:'utm_medium', utm_campaign:'utm_campaign', utm_content:'utm_content', utm_term:'utm_term',
       fbclid:'fbclid', event_id:'Pixel event_id'};
-    var lines = ['Landing page quiz lead', ''];
+    var lines = ['Landing page quiz lead (Facebook/Instagram ads)', ''];
     Object.keys(labels).forEach(function(k){ if(lead[k]) lines.push(labels[k]+': '+lead[k]); });
     lines.push('', 'TCPA consent: Yes, '+lead.submitted_at, 'Page: '+lead.page);
+    return lines.join('\n');
+  }
+
+  /* ---------- Webhook (Zapier / Make) -> Salesforce Contact ----------
+     Sent as a plain form post (no CORS preflight), which Zapier, Make, n8n and
+     Pipedream all parse into fields. Field names line up with Contact fields:
+     first_name->FirstName, last_name->LastName, email->Email, phone->MobilePhone,
+     lead_source->LeadSource, description->Description, mailing_state->MailingState. */
+  function sendToWebhook(lead, C){
+    var f = new URLSearchParams();
+    var flat = Object.assign({}, lead, {
+      lead_source: C.CONTACT_LEAD_SOURCE || 'Web',
+      mailing_state: 'CO',
+      description: leadSummary(lead)
+    });
+    Object.keys(flat).forEach(function(k){
+      var v = flat[k];
+      if(v===undefined || v===null || v==='') return;
+      f.append(k, typeof v==='boolean' ? (v?'true':'false') : String(v));
+    });
+    return fetch(C.FORM_ENDPOINT, {method:'POST', mode:'no-cors', body:f});
+  }
+
+  function sendToSalesforce(lead, SF){
 
     var f = new URLSearchParams();
     f.append('oid', SF.ORG_ID);
@@ -794,7 +823,7 @@ footer .legal{border-top:1px solid rgba(255,255,255,.12);margin-top:30px;padding
     f.append('mobile', lead.phone);
     f.append('company', (SF.COMPANY || (lead.first_name+' '+lead.last_name)).slice(0,40));
     f.append('lead_source', SF.LEAD_SOURCE || 'Web');
-    f.append('description', lines.join('\n'));
+    f.append('description', leadSummary(lead));
     if(SF.RECORD_TYPE_ID) f.append('recordType', SF.RECORD_TYPE_ID);
     if(SF.CAMPAIGN_ID){ f.append('Campaign_ID', SF.CAMPAIGN_ID); f.append('member_status', 'Responded'); }
     if(SF.DEBUG_EMAIL){ f.append('debug', '1'); f.append('debugEmail', SF.DEBUG_EMAIL); }
