@@ -7,7 +7,7 @@ Single-file, no-build landing page (`index.html` + `assets/`) built to convert p
 | Key | What it does |
 |---|---|
 | `META_PIXEL_ID` | Your Meta Pixel ID. Blank = pixel disabled. |
-| `FORM_ENDPOINT` | Webhook URL (Zapier or Make) that creates each lead as a **Salesforce Contact**. See below. |
+| `FORM_ENDPOINT` | Webhook URL (Zapier or Make) that creates each lead as a **Salesforce Contact**. **Set** to Mandie's Zapier Catch Hook (`https://hooks.zapier.com/hooks/catch/23914673/4iydyan/`). See below. |
 | `CONTACT_LEAD_SOURCE` | Value sent as `lead_source` (default "Web"). |
 | `APPLY_URL` | Already set to Mandie's Fairway TidalWave application. |
 | `CALENDAR_URL` | Optional booking link; adds a "Book a 15-Min Call" button on the thank-you screen. |
@@ -18,7 +18,7 @@ If `FORM_ENDPOINT` is blank, **leads go nowhere** (they're only logged to the br
 ## Sending leads to Salesforce as Contacts (Zapier)
 Salesforce's built-in Web-to-Lead can only create **Leads**, and Mandie's Salesforce/Jungo setup works from **Contacts**. So the page posts each lead to a Zapier webhook, and Zapier creates the Contact. (Make works the same way: "Custom webhook" → Salesforce "Create a Record".)
 
-1. In Zapier, create a Zap. **Trigger:** Webhooks by Zapier → **Catch Hook**. Copy the webhook URL into `FORM_ENDPOINT` in `index.html`.
+1. In Zapier, create a Zap. **Trigger:** Webhooks by Zapier → **Catch Hook**. Copy the webhook URL into `FORM_ENDPOINT` in `index.html`. (Done: the page posts to `https://hooks.zapier.com/hooks/catch/23914673/4iydyan/`.)
 2. Submit one test lead on the page, then click **Test trigger** in Zapier so it sees the fields.
 3. **Action:** Salesforce → **Create Record**, object **Contact**. Connect Mandie's Salesforce login. (Zapier needs Salesforce API access. Most Jungo orgs have it; if Zapier can't connect, ask Jungo.)
 4. Map the fields:
